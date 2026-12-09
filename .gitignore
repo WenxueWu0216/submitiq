@@ -8,3 +8,4 @@ infra/cdk.out/
 service/*.db
 .env
 evals/results/scratch/
+order-service/target/
