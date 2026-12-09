@@ -42,7 +42,7 @@ from ..result import PipelineResult
 from ..runstate import RunState
 from ..tracing import TracedLLM, tracer
 from .orders_client import OrderServiceClient
-from .planner import DocInventory, ExtractionPlan, inventory, make_plan
+from .planner import DocInventory, ExtractionPlan, inventory, make_plan, policy_plan
 from .writer import RouteDecision, WriteOutcome, decide_route, write_submission
 
 MAX_PLAN_ROUNDS = 2
@@ -235,8 +235,11 @@ class SubmitIQAgent:
                                                    "run_name": "submitiq-graph"})
             res = self.pipe.finish(final["run"])
             write = final.get("write")
+            policy = policy_plan(final["inventory"], classify=final.get("plan_rounds", 1) == 1)
+            same = {(x.doc, x.tool, x.when) for x in policy.steps} == {(x.doc, x.tool, x.when) for x in final["plan"].steps}
             res.agent = {
                 "plan": final["plan"].model_dump(),
+                "plan_matches_policy": same,
                 "plan_rounds": final.get("plan_rounds", 1),
                 "classifications": [c.model_dump() for c in final.get("classifications", [])],
                 "route": final["route"].model_dump(),
