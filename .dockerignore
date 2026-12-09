@@ -1,0 +1,7 @@
+.git
+.venv
+.cache
+**/__pycache__
+order-service
+infra
+evals/results
