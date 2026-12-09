@@ -38,6 +38,22 @@ class RouteDecision(BaseModel):
     reasons: list[str] = Field(default_factory=list)
 
 
+def decide_route(res: PipelineResult) -> RouteDecision:
+    """Auto-approve only a clean accept: rules accept, nothing flagged for review, nothing degraded."""
+    outcome = res.decision.outcome
+    if outcome == "accept" and not res.needs_review and not res.degraded_reasons:
+        return RouteDecision(route="auto_approve", target_status="APPROVED", priority="LOW")
+    reasons = list(dict.fromkeys(res.review_reasons))
+    reasons += [f"infrastructure: {x}" for x in res.degraded_reasons]
+    if outcome in ("refer", "decline"):
+        reasons += [f"appetite {outcome}: {h.message}" for h in res.decision.reasons if h.outcome == outcome]
+    if outcome is None:
+        reasons.append("no appetite decision")
+    priority = "HIGH" if outcome == "decline" or res.degraded_reasons else "NORMAL"
+    return RouteDecision(route="human_review", target_status="PENDING_REVIEW", priority=priority,
+                         reasons=reasons[:50] or ["flagged for review"])
+
+
 class PolicyDraft(BaseModel):
     """What the record in order-service should say, derived from the pipeline result."""
     submission_id: str

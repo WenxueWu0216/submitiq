@@ -43,7 +43,7 @@ from ..runstate import RunState
 from ..tracing import TracedLLM, tracer
 from .orders_client import OrderServiceClient
 from .planner import DocInventory, ExtractionPlan, inventory, make_plan
-from .writer import RouteDecision, WriteOutcome, write_submission
+from .writer import RouteDecision, WriteOutcome, decide_route, write_submission
 
 MAX_PLAN_ROUNDS = 2
 
@@ -164,21 +164,7 @@ class SubmitIQAgent:
         return {"path": st["path"] + ["summarize"]}
 
     def route(self, st: AgentState) -> dict:
-        res = st["run"].res
-        outcome = res.decision.outcome
-        if outcome == "accept" and not res.needs_review and not res.degraded_reasons:
-            r = RouteDecision(route="auto_approve", target_status="APPROVED", priority="LOW")
-        else:
-            reasons = list(dict.fromkeys(res.review_reasons))
-            reasons += [f"infrastructure: {x}" for x in res.degraded_reasons]
-            if outcome in ("refer", "decline"):
-                reasons += [f"appetite {outcome}: {h.message}" for h in res.decision.reasons if h.outcome == outcome]
-            if outcome is None:
-                reasons.append("no appetite decision")
-            priority = "HIGH" if outcome == "decline" or res.degraded_reasons else "NORMAL"
-            r = RouteDecision(route="human_review", target_status="PENDING_REVIEW", priority=priority,
-                              reasons=reasons[:50] or ["flagged for review"])
-        return {"route": r, "path": st["path"] + ["route"]}
+        return {"route": decide_route(st["run"].res), "path": st["path"] + ["route"]}
 
     def _write(self, st: AgentState, node: str) -> dict:
         run, route = st["run"], st["route"]
