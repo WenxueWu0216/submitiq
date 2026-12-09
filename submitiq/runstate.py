@@ -45,7 +45,7 @@ def extraction_to_dict(ex: DocExtraction) -> dict:
         "doc": ex.doc, "doc_type": ex.doc_type, "extractor": ex.extractor, "ok": ex.ok, "note": ex.note,
         "candidates": {p: json.loads(c.model_dump_json()) for p, c in ex.candidates.items()},
         "claim_numbers": ex.claim_numbers,
-        "validations": [v.__dict__ for v in ex.validations],
+        "validations": [v.model_dump() for v in ex.validations],
         "names": [[n, json.loads(c.model_dump_json())] for n, c in ex.names],
         "stated": {k: json.loads(c.model_dump_json()) for k, c in ex.stated.items()},
     }
