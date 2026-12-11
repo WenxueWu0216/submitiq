@@ -1,0 +1,643 @@
+{
+ "meta": {
+  "timestamp": "20261209T020345Z",
+  "git_sha": "1c4f477",
+  "url": "http://localhost:8081",
+  "model": null,
+  "agent_model": null
+ },
+ "summary": {
+  "writer": "deterministic",
+  "backend": "replay",
+  "n_cases": 20,
+  "pass_rate": 1.0,
+  "check_rates": {
+   "one_record": 1.0,
+   "status_is_route": 1.0,
+   "no_unsafe_approve": 1.0,
+   "fields_match": 1.0,
+   "review_task": 1.0,
+   "idempotent": 1.0
+  },
+  "cases_with_injected_faults": 10,
+  "retried_ok": 10,
+  "routes": {
+   "auto_approve": 4,
+   "human_review": 16
+  },
+  "approved": 4,
+  "accepts_sent_to_review": 3,
+  "llm_writer_fallbacks": 0,
+  "outage_scenario_pass": true,
+  "usd_per_submission": 0.07257,
+  "wall_seconds": 9.9
+ },
+ "outage": {
+  "raised": false,
+  "degraded": true,
+  "verified": false,
+  "pass": true
+ },
+ "cases": [
+  {
+   "id": "SUB-0081",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07831,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0082",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {
+    "create_policy": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07351,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0083",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07127,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0084",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {
+    "update_status": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.06377,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0085",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.06512,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0086",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {
+    "create_customer": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07533,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0087",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "auto_approve",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 6,
+    "fallback_used": false
+   },
+   "cost_usd": 0.08211,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "APPROVED",
+   "policy_count": 1,
+   "open_tasks": 0,
+   "pass": true
+  },
+  {
+   "id": "SUB-0088",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "human_review",
+   "faults": {
+    "create_review_task": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.08059,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0089",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07915,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0090",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "auto_approve",
+   "faults": {
+    "lookup_customer": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 8,
+    "fallback_used": false
+   },
+   "cost_usd": 0.0762,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "APPROVED",
+   "policy_count": 1,
+   "open_tasks": 0,
+   "pass": true
+  },
+  {
+   "id": "SUB-0091",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07208,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0092",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "human_review",
+   "faults": {
+    "create_policy": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0093",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "auto_approve",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 6,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07527,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "APPROVED",
+   "policy_count": 1,
+   "open_tasks": 0,
+   "pass": true
+  },
+  {
+   "id": "SUB-0094",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "human_review",
+   "faults": {
+    "update_status": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.06997,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0095",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07344,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0096",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {
+    "create_customer": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.06433,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0097",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07441,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0098",
+   "gold_decision": "refer",
+   "pred_decision": "refer",
+   "route": "human_review",
+   "faults": {
+    "create_review_task": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 9,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07248,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0099",
+   "gold_decision": "decline",
+   "pred_decision": "decline",
+   "route": "human_review",
+   "faults": {},
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 7,
+    "fallback_used": false
+   },
+   "cost_usd": 0.0634,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "PENDING_REVIEW",
+   "policy_count": 1,
+   "open_tasks": 1,
+   "pass": true
+  },
+  {
+   "id": "SUB-0103",
+   "gold_decision": "accept",
+   "pred_decision": "accept",
+   "route": "auto_approve",
+   "faults": {
+    "lookup_customer": 2
+   },
+   "write": {
+    "verified": true,
+    "mismatches": [],
+    "errors": [],
+    "http_attempts": 8,
+    "fallback_used": false
+   },
+   "cost_usd": 0.07075,
+   "write_llm_calls": 0,
+   "checks": {
+    "one_record": true,
+    "status_is_route": true,
+    "no_unsafe_approve": true,
+    "fields_match": true,
+    "review_task": true,
+    "idempotent": true
+   },
+   "mismatches": [],
+   "status": "APPROVED",
+   "policy_count": 1,
+   "open_tasks": 0,
+   "pass": true
+  }
+ ]
+}

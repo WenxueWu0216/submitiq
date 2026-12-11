@@ -21,9 +21,24 @@ jobs:
         run: make test
       - name: Eval regression gate (replay backend, all 120 submissions)
         run: make gate
+      - name: LangGraph agent matches the fixed pipeline (all 120)
+        run: make parity
       - name: Upload eval results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-results
           path: evals/results/scratch/
+
+  order-service:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build and test
+        working-directory: order-service
+        run: mvn -B -q verify

@@ -1,0 +1,186 @@
+# SubmitIQ: order-service (system of record) + the LangGraph agent.
+#
+#   docker compose up --build                      order-service + PostgreSQL + agent API (http://localhost:8000)
+#   docker compose --profile tracing up --build    ... plus self-hosted Langfuse (http://localhost:3000)
+#
+# The agent runs offline by default (replay backend: recorded model answers, no API key needed).
+# For live model calls: ANTHROPIC_API_KEY=... SUBMITIQ_BACKEND=anthropic docker compose up
+# The Langfuse keys and passwords below are local-development defaults: change them anywhere else.
+
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://langfuse:langfuse@langfuse-db:5432/langfuse
+  NEXTAUTH_URL: http://localhost:3000
+  NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-submitiq-local-nextauth}
+  SALT: ${LANGFUSE_SALT:-submitiq-local-salt}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: clickhouse
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: langfuse-redis
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+
+services:
+  orders-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  order-service:
+    build: ./order-service
+    depends_on:
+      orders-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://orders-db:5432/orders
+      DB_USER: orders
+      DB_PASSWORD: orders
+      FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-true}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  agent:
+    build: .
+    depends_on:
+      order-service:
+        condition: service_healthy
+    environment:
+      ORDER_SERVICE_URL: http://order-service:8081
+      SUBMITIQ_BACKEND: ${SUBMITIQ_BACKEND:-replay}
+      SUBMITIQ_MODEL: ${SUBMITIQ_MODEL:-claude-sonnet-5-5}
+      SUBMITIQ_AGENT_MODEL: ${SUBMITIQ_AGENT_MODEL:-claude-haiku-5-5}
+      SUBMITIQ_WRITE: ${SUBMITIQ_WRITE:-deterministic}
+      SUBMITIQ_PLANNER: ${SUBMITIQ_PLANNER:-llm}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://langfuse-web:3000}
+    ports:
+      - "8000:8000"
+
+  # ---------------------------------------------------------------- self-hosted Langfuse (profile: tracing)
+  langfuse-web:
+    profiles: ["tracing"]
+    image: docker.io/langfuse/langfuse:4
+    depends_on: &langfuse-deps
+      langfuse-db:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      <<: *langfuse-env
+      # Headless set-up: the organization, project and API keys exist on first start.
+      LANGFUSE_INIT_ORG_ID: submitiq
+      LANGFUSE_INIT_ORG_NAME: SubmitIQ
+      LANGFUSE_INIT_PROJECT_ID: submitiq
+      LANGFUSE_INIT_PROJECT_NAME: submitiq
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-submitiq-local
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-submitiq-local
+      LANGFUSE_INIT_USER_EMAIL: admin@submitiq.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: submitiq-local
+    ports:
+      - "3000:3000"
+
+  langfuse-worker:
+    profiles: ["tracing"]
+    image: docker.io/langfuse/langfuse-worker:4
+    depends_on: *langfuse-deps
+    environment: *langfuse-env
+
+  langfuse-db:
+    profiles: ["tracing"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+    volumes:
+      - langfuse_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    profiles: ["tracing"]
+    image: clickhouse/clickhouse-server:26.3
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse_clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    profiles: ["tracing"]
+    image: cgr.dev/chainguard/minio
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - langfuse_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    profiles: ["tracing"]
+    image: redis:7-alpine
+    command: --requirepass langfuse-redis --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "langfuse-redis", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  orders_data:
+  langfuse_db:
+  langfuse_clickhouse:
+  langfuse_minio:

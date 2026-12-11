@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
+
 from ..coerce import parse_value
 from ..documents import Document
 from ..fields import claim_key
 from ..llm import LLMClient, LLMRequest, LLMResponse
 from ..result import Citation
+from .llm_models import Cited, build_models
 from .types import DocExtraction
 
 PROMPT_VERSION = "v1"
@@ -149,76 +152,82 @@ def build_request(doc: Document) -> LLMRequest:
                       tool=tool, max_tokens=32000, key_material=doc.sha256)
 
 
-def _add(ex: DocExtraction, path: str, item: dict | None, doc: Document, mode: str, conf: float = 1.0) -> None:
-    if not item or item.get("value") is None:
+MODELS: dict[str, type[BaseModel]] = build_models(ENUMS, {
+    "APP_INSURED": APP_INSURED, "APP_BROKER": APP_BROKER, "APP_POLICY": APP_POLICY, "APP_COVERAGE": APP_COVERAGE,
+    "PREMISES": PREMISES, "SOV_LOC": SOV_LOC, "CLAIM": CLAIM, "EMAIL": EMAIL})
+
+
+def parse_tool_output(doc_type: str, data: dict) -> BaseModel:
+    """Validate a tool answer into its typed model (raises pydantic.ValidationError on a malformed shape)."""
+    return MODELS[doc_type].model_validate(data)
+
+
+def _add(ex: DocExtraction, path: str, item: Cited | None, doc: Document, mode: str, conf: float = 1.0) -> None:
+    if item is None or item.best is None:
         return
-    val = parse_value(path, item["value"], mode)
-    cite = Citation(doc=doc.name, doc_type=doc.doc_type, page=item.get("page"), locator="llm",
-                    snippet=(item.get("evidence") or "")[:200] or None)
+    val = parse_value(path, item.best, mode)
+    cite = Citation(doc=doc.name, doc_type=doc.doc_type, page=item.page, locator="llm",
+                    snippet=(item.evidence or "")[:200] or None)
     ex.add(path, val, cite, conf)
 
 
-def to_extraction(doc: Document, data: dict, mode: str) -> DocExtraction:
+def _name(ex: DocExtraction, item: Cited | None, doc: Document) -> None:
+    if item is not None and item.best:
+        ex.names.append((str(item.best), Citation(doc=doc.name, doc_type=doc.doc_type, snippet=item.evidence)))
+
+
+def to_extraction(doc: Document, data: dict | BaseModel, mode: str) -> DocExtraction:
+    out = data if isinstance(data, BaseModel) else parse_tool_output(doc.doc_type, data)
     ex = DocExtraction(doc.name, doc.doc_type, f"llm:{doc.doc_type}")
     t = doc.doc_type
     if t == "application":
-        ins = data.get("insured") or {}
+        groups = {"insured": out.insured, "broker": out.broker, "policy": out.policy, "coverage": out.coverage}
         for k in APP_INSURED:
             p = f"insured.mailing_address.{k[8:]}" if k.startswith("mailing_") else f"insured.{k}"
-            _add(ex, p, ins.get(k), doc, mode)
+            _add(ex, p, getattr(groups["insured"], k, None), doc, mode)
         for group, spec in (("broker", APP_BROKER), ("policy", APP_POLICY), ("coverage", APP_COVERAGE)):
             for k in spec:
-                _add(ex, f"{group}.{k}", (data.get(group) or {}).get(k), doc, mode)
-        _add(ex, "totals.total_tiv", data.get("stated_total_tiv"), doc, mode)
-        _add(ex, "totals.location_count", data.get("stated_location_count"), doc, mode)
-        for loc in data.get("premises") or []:
-            n = loc.get("loc_number")
-            if isinstance(n, int):
+                _add(ex, f"{group}.{k}", getattr(groups[group], k, None), doc, mode)
+        _add(ex, "totals.total_tiv", out.stated_total_tiv, doc, mode)
+        _add(ex, "totals.location_count", out.stated_location_count, doc, mode)
+        for loc in out.premises:
+            if isinstance(loc.loc_number, int):
                 for k in PREMISES:
-                    _add(ex, f"locations[{n}].{k}", loc.get(k), doc, mode)
+                    _add(ex, f"locations[{loc.loc_number}].{k}", getattr(loc, k), doc, mode)
     elif t == "email":
         for k, path in (("effective_date", "policy.effective_date"), ("quote_needed_by", "policy.quote_needed_by"),
                         ("producer_name", "broker.producer_name"), ("producer_email", "broker.producer_email"),
                         ("producer_phone", "broker.producer_phone"), ("agency_name", "broker.agency_name")):
-            _add(ex, path, data.get(k), doc, mode)
-        name = data.get("insured_name") or {}
-        if name.get("value"):
-            ex.names.append((str(name["value"]), Citation(doc=doc.name, doc_type="email", snippet=name.get("evidence"))))
+            _add(ex, path, getattr(out, k), doc, mode)
+        _name(ex, out.insured_name, doc)
     elif t == "loss_run":
-        carrier = data.get("carrier") or {}
-        for py in data.get("policy_years") or []:
-            y = py.get("policy_year")
+        for py in out.policy_years:
+            y = py.policy_year
             if not isinstance(y, int):
                 continue
-            _add(ex, f"loss_years[{y}].earned_premium", py.get("earned_premium"), doc, mode)
-            _add(ex, f"loss_years[{y}].carrier", carrier, doc, mode)
-            claims = py.get("claims") or []
-            ex.add(f"loss_years[{y}].claim_count", len(claims), Citation(doc=doc.name, doc_type="loss_run", locator="llm"), 1.0)
+            _add(ex, f"loss_years[{y}].earned_premium", py.earned_premium, doc, mode)
+            _add(ex, f"loss_years[{y}].carrier", out.carrier, doc, mode)
+            ex.add(f"loss_years[{y}].claim_count", len(py.claims), Citation(doc=doc.name, doc_type="loss_run", locator="llm"), 1.0)
             total = 0.0
-            for cl in claims:
-                num = (cl.get("claim_number") or {}).get("value")
+            for cl in py.claims:
+                num = cl.claim_number.best if cl.claim_number else None
                 if not num:
                     continue
                 key = claim_key(str(num))
                 ex.claim_numbers[key] = str(num)
                 ex.add(f"claims[{key}].policy_year", y, Citation(doc=doc.name, doc_type="loss_run", locator="llm"), 1.0)
                 for k in ("date_of_loss", "cause", "status", "paid", "reserve", "incurred"):
-                    _add(ex, f"claims[{key}].{k}", cl.get(k), doc, mode)
-                inc = (cl.get("incurred") or {}).get("value")
+                    _add(ex, f"claims[{key}].{k}", getattr(cl, k), doc, mode)
+                inc = cl.incurred.value if cl.incurred else None
                 total += float(inc) if isinstance(inc, (int, float)) else 0.0
             ex.add(f"loss_years[{y}].total_incurred", round(total, 2), Citation(doc=doc.name, doc_type="loss_run", locator="llm"), 1.0)
-        name = data.get("insured_name") or {}
-        if name.get("value"):
-            ex.names.append((str(name["value"]), Citation(doc=doc.name, doc_type="loss_run", snippet=name.get("evidence"))))
+        _name(ex, out.insured_name, doc)
     elif t == "sov":
-        for loc in data.get("locations") or []:
-            n = loc.get("loc_number")
-            if isinstance(n, int):
+        for loc in out.locations:
+            if isinstance(loc.loc_number, int):
                 for k in SOV_LOC:
-                    _add(ex, f"locations[{n}].{k}", loc.get(k), doc, mode)
-        name = data.get("insured_name") or {}
-        if name.get("value"):
-            ex.names.append((str(name["value"]), Citation(doc=doc.name, doc_type="sov", snippet=name.get("evidence"))))
+                    _add(ex, f"locations[{loc.loc_number}].{k}", getattr(loc, k), doc, mode)
+        _name(ex, out.insured_name, doc)
     return ex
 
 
@@ -227,4 +236,9 @@ def extract_with_llm(doc: Document, llm: LLMClient, mode: str) -> tuple[LLMReque
     resp = llm.complete(req)
     if not resp.ok or not resp.tool_input:
         return req, resp, None
-    return req, resp, to_extraction(doc, resp.tool_input, mode)
+    try:
+        typed = parse_tool_output(doc.doc_type, resp.tool_input)
+    except ValidationError as exc:
+        resp = resp.model_copy(update={"error": f"tool output failed schema validation: {exc.error_count()} errors"})
+        return req, resp, None
+    return req, resp, to_extraction(doc, typed, mode)

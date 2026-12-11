@@ -15,6 +15,9 @@ SubmitIQ reads the whole package and returns:
 Anything uncertain (low confidence, a cross-document conflict, a failed reconciliation, a missing
 required field) goes to a **human review queue** instead of passing silently.
 
+The pipeline also runs as a **LangGraph agent** that plans its tool calls and writes approved submissions, or review
+tasks, into a Java/Spring Boot policy service through typed tool calls ([below](#agent-version-langgraph--order-service)).
+
 > **Status, honestly.** Every number below comes from the eval harness (`evals/run.py`); nothing was typed in by
 > hand. There are two kinds of columns. **Offline** columns were measured with the replay backend before any model
 > answers were recorded: it *abstains* on every LLM call, so they measure the deterministic parts only (parsers,
@@ -32,7 +35,7 @@ make demo      # one package end to end: decision, flags, cited summary
 ```
 
 Then `make seed && make serve` opens the review UI at http://localhost:8000.
-`make test` runs 51 tests, `make synth` synthesizes the AWS stack, and `make eval-all` reruns every variant.
+`make test` runs 78 tests, `make synth` synthesizes the AWS stack, and `make eval-all` reruns every variant.
 
 ## Architecture
 
@@ -62,6 +65,123 @@ Lambda calls the same `Pipeline` step the evals measure. See [`docs/deploy.md`](
 Model backends, all behind one interface (`submitiq/llm/`): `anthropic` (official SDK, strict tool
 schemas, refusal fallback), `bedrock` (boto3 InvokeModel), and `replay` (recordings on disk; misses abstain
 and never invent an answer). `SUBMITIQ_RECORD=1` turns any live run into replay fixtures, so CI stays offline and deterministic.
+
+## Agent version: LangGraph + order-service
+
+The same pipeline also runs as an **agent** (`submitiq/agent/`) that ends by writing into a system of record.
+It is a LangGraph `StateGraph` with an explicit planning node, and it writes through typed tool calls into
+`order-service/`, a small Java 17 / Spring Boot policy service. Every run is traced in Langfuse.
+
+```mermaid
+flowchart LR
+  subgraph Agent["Agent (Python, LangGraph) · submitiq/agent/graph.py"]
+    direction TB
+    PL["plan<br/>Haiku picks the tools per document<br/>(policy plan if the model is unavailable)"]
+    CL["classify<br/>keyword rules → model if unsure"]
+    EX["extract<br/>layout parsers + strict tool-use extraction<br/>typed pydantic outputs · value + page + evidence"]
+    VA["validate<br/>conflicts · reconciliations · confidence"]
+    DE["decide<br/>rules/appetite.yaml"]
+    SU["summarize<br/>cited, citation-validated"]
+    RO{"route"}
+    AA["auto_approve<br/>create record → APPROVED"]
+    HR["human_review<br/>create record → PENDING_REVIEW<br/>+ review task with reasons"]
+    PL -->|"unknown doc types"| CL
+    CL -->|"types changed: re-plan (≤ 2 rounds)"| PL
+    PL --> EX
+    CL --> EX
+    EX --> VA --> DE --> SU --> RO
+    RO -->|"accept · nothing flagged · not degraded"| AA
+    RO -->|"refer · decline · flagged · degraded"| HR
+  end
+  AA & HR -->|"typed tool calls<br/>retries · backoff · Idempotency-Key"| OS
+  subgraph OS["order-service (Java 17, Spring Boot) :8081"]
+    API["/api/v1/customers · /policies · /review-tasks<br/>validation · stable error codes · status machine"]
+    DB[("PostgreSQL<br/>(H2 locally)")]
+    API --- DB
+  end
+  Agent -. "every run: nodes, model calls, tool calls, cost" .-> LF[("Langfuse<br/>self-hosted")]
+  ASC["agentscope_flow/<br/>classify + write-record in AgentScope"] -->|"same tools"| OS
+```
+
+**Planning.** The plan node looks at the package inventory and decides, per document, which tools to call
+(`classify_llm`, `parse_application_form`, `extract_application_llm`, `parse_sov_table`, `extract_email_llm`, ...). The model planner (Haiku, tool
+`submit_plan`) is checked against what each document type allows; anything invalid is repaired, and if the model
+is unavailable the deterministic policy plan is used. When classification changes a document's type, the graph
+loops back to re-plan. With the policy planner the graph reproduces the fixed pipeline exactly (`make parity`:
+120 / 120 identical).
+
+**Writing.** Route first, then write. `auto_approve` is allowed only for an *accept* with nothing flagged and no
+degraded step; everything else creates the record as `PENDING_REVIEW` plus a review task carrying the reasons.
+Two writers share one tool layer (`submitiq/agent/tools.py`: pydantic argument models → JSON schemas):
+the **deterministic writer** (default) and a **model writer** (Haiku in a `model ↔ tools` loop). A guard rejects any
+tool call outside the route (approving a referred submission, a review task on the auto route, another submission's
+id) before it reaches HTTP. After writing, the agent **reads the record back** and checks count, status, decision,
+effective date and TIV; if the model writer's result does not check out, the deterministic writer repairs it.
+The HTTP client retries transport errors, 429/502/503/504 and retryable error bodies with exponential backoff and
+jitter, honours `Retry-After`, and sends an `Idempotency-Key` so a retried create never makes a second record.
+
+**order-service** (`order-service/`, [README](order-service/README.md)): customers (create, get, lookup by FEIN or
+normalized name), policies (create, list with filters and paging, get, status update with an enforced state machine
+and optimistic locking, status history), review tasks. Bean Validation on every request, and every error has a stable
+code (`VALIDATION_FAILED`, `CUSTOMER_NOT_FOUND`, `DUPLICATE_SUBMISSION`, `INVALID_STATUS_TRANSITION`,
+`CONCURRENT_MODIFICATION`, `SERVICE_UNAVAILABLE`, ...) and a `retryable` flag. Flyway migrations; H2 by default,
+PostgreSQL with the `postgres` profile. A test-only fault injector (`X-Fault-Inject: n`) returns n × 503 so the
+retry path can be evaluated.
+
+**AgentScope.** `agentscope_flow/` builds the classify + write-record step with AgentScope 2.x (a classifier agent
+with structured output, a recorder agent with a `Toolkit` of the same typed tools and the same guard). Comparison:
+[`agentscope_flow/README.md`](agentscope_flow/README.md).
+
+**Tracing.** With `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` set, each run is one Langfuse trace (session =
+submission id) with a span per graph node, a generation per model call (tokens, cost, replay or live), and a span per
+order-service tool call. `make up-tracing` starts a self-hosted Langfuse with a ready project.
+
+### Run it
+
+```bash
+make up              # PostgreSQL + order-service (:8081) + agent API (:8000), replay backend, no key needed
+curl -s localhost:8000/runs -H 'content-type: application/json' -d '{"submission_id": "SUB-0087"}'
+curl -s 'localhost:8081/api/v1/policies?submissionId=SUB-0087'
+make up-tracing      # the same plus Langfuse on :3000 (admin@submitiq.local / submitiq-local)
+make down
+```
+
+`docker-compose.yml` defaults to the replay backend; set `SUBMITIQ_BACKEND=anthropic` and `ANTHROPIC_API_KEY` for
+live models (`SUBMITIQ_MODEL` for extraction, `SUBMITIQ_AGENT_MODEL` for the planner and writer,
+`SUBMITIQ_WRITE=llm` for the model writer). Without Docker:
+
+```bash
+make order-service       # order-service on :8081, H2 in memory, fault injection on (needs JDK 17 + Maven)
+make integration-eval    # 20 cases into it: records, statuses, review tasks, retries, idempotency
+make eval-agent          # agent on all 120, replay backend
+make parity              # agent vs fixed pipeline: must be identical
+make eval-agent-live     # once, with a key: agent and fixed pipeline on all 120 with the production model
+make agent-results       # regenerate the numbers in RESULTS.md
+```
+
+### Agent results
+
+Full tables, cost and known limitations: [`RESULTS.md`](RESULTS.md) (generated from `evals/results/`).
+
+| test split, 40 held-out submissions | fixed pipeline (Oct, live Sonnet 5.5) | LangGraph agent (replaying those answers) |
+|---|---|---|
+| Field F1 / critical-field F1 | 99.8 / 100.0 | 99.8 / 100.0 |
+| Appetite decision accuracy | 100.0 | 100.0 |
+| Silent critical-error rate | 0.0 | 0.0 |
+| Review-queue rate | 67.5 | 67.5 |
+| Cost per submission (USD) | 0.0727 | 0.0727 |
+
+On all 120 submissions (replay; the 80 dev packages have no recorded model answers, so only the deterministic parts
+run there) both versions score field F1 99.4, decision accuracy 100% and 0% silent critical errors.
+**Integration eval: 20 / 20 cases pass** (one record per submission, status matches the route, no unsafe approval,
+fields match, review task present, idempotent re-run), including 10 cases with two injected 503s each and an outage
+scenario. The agent routes 4 of 40 test submissions to auto-approve and 36 to review; no refer or decline was
+auto-approved.
+
+**What is not measured yet.** This work was done without an API key, so the new model planner and model writer ran
+only on their fallbacks in the evals above, and the identical numbers are identical *by construction* (same recorded
+answers, same deterministic code path). They show the rewrite did not regress anything; they do not yet show
+the model planner or writer are good. `make eval-agent-live` and `make integration-eval-llm` measure that.
 
 ## Results
 
@@ -215,6 +335,11 @@ runs on Bedrock (needs AWS credentials and `SUBMITIQ_BEDROCK_MODEL_ID`). Commit 
 | `rules/appetite.yaml`, `submitiq/rules_engine.py`, `summary.py` | Stage 5 |
 | `service/` | Stage 6: FastAPI, SQLAlchemy (Postgres / SQLite), HTMX review UI |
 | `infra/`, `submitiq/aws_handlers.py` | Stage 7: CDK stack, Lambda handlers |
+| `submitiq/agent/` | LangGraph agent: graph, planner, typed order-service tools, retrying client, writers, API |
+| `order-service/` | Java 17 / Spring Boot mock policy system (customers, policies, status, review tasks) |
+| `agentscope_flow/` | classify + write-record step in AgentScope |
+| `submitiq/tracing.py` | Langfuse tracing for every agent run |
+| `evals/integration.py`, `RESULTS.md` | 20-case integration eval against order-service; agent results |
 | `docs/experiment_log.md`, `runbook.md`, `interview_notes.md`, `LEARNING_zh.md`, `deploy.md` | Stage 8 |
 
 ## Design choices

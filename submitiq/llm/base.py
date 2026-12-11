@@ -67,9 +67,10 @@ def replay_dir() -> Path:
     return Path(os.environ.get("SUBMITIQ_REPLAY_DIR", ROOT / "fixtures" / "replay"))
 
 
-def get_client(backend: str | None = None) -> LLMClient:
+def get_client(backend: str | None = None, model: str | None = None) -> LLMClient:
+    """model overrides SUBMITIQ_MODEL (the agent's planner and writer run on a cheaper model than extraction)."""
     backend = backend or os.environ.get("SUBMITIQ_BACKEND", "replay")
-    model = os.environ.get("SUBMITIQ_MODEL", DEFAULT_MODEL)
+    model = model or os.environ.get("SUBMITIQ_MODEL", DEFAULT_MODEL)
     if backend == "replay":
         from .replay import ReplayClient
         return ReplayClient(replay_dir(), miss_policy=os.environ.get("SUBMITIQ_REPLAY_MISS", "abstain"))
@@ -86,6 +87,11 @@ def get_client(backend: str | None = None) -> LLMClient:
         from .replay import RecordingClient
         client = RecordingClient(client, replay_dir())
     return client
+
+
+def agent_model() -> str:
+    """Model for the agent's own decisions (planning, tool calls): cheap by default."""
+    return os.environ.get("SUBMITIQ_AGENT_MODEL", "claude-haiku-5-5")
 
 
 def call_record(req: LLMRequest, resp: LLMResponse):

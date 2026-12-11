@@ -78,6 +78,8 @@ class PipelineResult(BaseModel):
     summary_source: Optional[str] = None   # llm | template
     summary_citations_valid: Optional[bool] = None
     errors: list[str] = Field(default_factory=list)
+    # LangGraph agent only: plan, per-document classification, route and write outcome.
+    agent: Optional[dict[str, Any]] = None
 
     def flagged_paths(self) -> set[str]:
         return {p for p, fp in self.provenance.items() if fp.status != "ok"}

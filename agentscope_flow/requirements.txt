@@ -1,0 +1,2 @@
+-r ../requirements.txt
+agentscope>=2.0,<3

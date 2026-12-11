@@ -1,29 +1,45 @@
-"""Common output of every per-document extractor."""
+"""Common output of every per-document extractor (typed pydantic models)."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..result import Candidate, Citation
 
 
-@dataclass
-class Validation:
+class _Positional(BaseModel):
+    """Accept positional arguments in field order, so `Validation("name", True, "detail")` still works."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        names = list(type(self).model_fields)
+        if len(args) > len(names):
+            raise TypeError(f"{type(self).__name__} takes at most {len(names)} positional arguments")
+        for name, value in zip(names, args):
+            if name in kwargs:
+                raise TypeError(f"{type(self).__name__} got multiple values for {name!r}")
+            kwargs[name] = value
+        super().__init__(**kwargs)
+
+
+class Validation(_Positional):
     name: str                 # e.g. sov_total_reconciles
     passed: bool
     detail: str
-    paths: list[str] = field(default_factory=list)
+    paths: list[str] = Field(default_factory=list)
 
 
-@dataclass
-class DocExtraction:
+class DocExtraction(_Positional):
+    model_config = ConfigDict(validate_assignment=False)
+
     doc: str
     doc_type: str
     extractor: str
-    candidates: dict[str, Candidate] = field(default_factory=dict)   # flattened path -> candidate
-    claim_numbers: dict[str, str] = field(default_factory=dict)      # claim key -> printed claim number
-    validations: list[Validation] = field(default_factory=list)
-    names: list[tuple[str, Citation]] = field(default_factory=list)  # insured names as printed
-    stated: dict[str, Candidate] = field(default_factory=dict)       # stated totals (not record fields)
+    candidates: dict[str, Candidate] = Field(default_factory=dict)   # flattened path -> candidate
+    claim_numbers: dict[str, str] = Field(default_factory=dict)      # claim key -> printed claim number
+    validations: list[Validation] = Field(default_factory=list)
+    names: list[tuple[str, Citation]] = Field(default_factory=list)  # insured names as printed
+    stated: dict[str, Candidate] = Field(default_factory=dict)       # stated totals (not record fields)
     ok: bool = True
     note: str = ""
 

@@ -1,0 +1,41 @@
+server:
+  port: ${PORT:8081}
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    # In-memory H2 (PostgreSQL mode) by default; the `postgres` profile switches to a real database.
+    url: jdbc:h2:mem:orders;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+orderservice:
+  fault-injection:
+    # When on, a request carrying `X-Fault-Inject: <n>` fails with 503 for its first n attempts
+    # (counted per Idempotency-Key). Used by the integration eval to exercise client retries.
+    enabled: ${FAULT_INJECTION_ENABLED:false}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${DB_USER:orders}
+    password: ${DB_PASSWORD:orders}

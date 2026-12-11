@@ -115,7 +115,22 @@ def main(argv: list[str] | None = None) -> dict:
         "decision_gold": s.decision_gold, "decision_pred": s.decision_pred, "needs_review": s.needs_review,
         "critical_error": s.critical_error, "wrong": s.wrong_paths[:40], "missed": s.missed_paths[:40],
         "review_reasons": r.review_reasons[:20], "errors": r.errors,
+        "cost_usd": round(sum(c.cost_usd for c in r.llm_calls), 5),
+        **({"agent": {"route": r.agent["route"]["route"], "plan_source": r.agent["plan"]["source"],
+                      "plan_matches_policy": r.agent.get("plan_matches_policy"),
+                      "plan_notes": r.agent["plan"]["notes"][:5], "path": r.agent["path"]}} if r.agent else {}),
     } for s, r in zip(scores, results)]
+    agents = [x["agent"] for x in per_sub if "agent" in x]
+    if agents:
+        from collections import Counter
+        agg["agent"] = {
+            "routes": dict(Counter(a["route"] for a in agents)),
+            "plan_sources": dict(Counter(a["plan_source"] for a in agents)),
+            "plan_matches_policy_rate": round(sum(bool(a["plan_matches_policy"]) for a in agents) / len(agents), 4),
+            "replanned": sum(1 for a in agents if a["path"].count("plan") > 1),
+        }
+    meta["agent_model"] = os.environ.get("SUBMITIQ_AGENT_MODEL", "claude-haiku-5-5") if agents else None
+    meta["planner"] = os.environ.get("SUBMITIQ_PLANNER", "llm") if agents else None
     payload = {"meta": meta, "metrics": agg, "submissions": per_sub}
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)

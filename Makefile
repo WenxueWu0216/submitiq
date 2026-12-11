@@ -5,7 +5,8 @@ PIPELINE ?= final
 SPLIT ?= test
 BACKEND ?= replay
 
-.PHONY: setup data test eval eval-dev eval-all gate demo seed serve synth eval-smoke eval-live-cheap eval-live eval-live-all export-reviewed clean
+.PHONY: setup data test eval eval-dev eval-all gate demo seed serve synth eval-smoke eval-live-cheap eval-live eval-live-all export-reviewed clean \
+	parity eval-agent eval-agent-dev-haiku eval-agent-live integration-eval integration-eval-llm order-service up up-tracing down agent-results
 
 setup:
 	python3 -m venv $(VENV)
@@ -64,6 +65,52 @@ eval-live:       ## real model: baseline + final on dev and test, recording repl
 
 eval-live-all:   ## real model: every variant (shared calls are reused from the recordings)
 	SUBMITIQ_RECORD=1 $(PY) scripts/run_all_evals.py --backend $(LIVE_BACKEND)
+
+# ------------------------------------------------------------------ LangGraph agent + order-service
+PROD_MODEL ?= claude-sonnet-5-5
+AGENT_MODEL ?= claude-haiku-5-5
+
+parity:          ## fixed pipeline vs LangGraph agent (policy planner) on all 120: must be identical
+	$(PY) scripts/parity_check.py --split all
+
+eval-agent:      ## LangGraph agent on all 120, replay backend (offline)
+	$(PY) -m evals.run --pipeline langgraph --split all --backend replay --tag agent
+
+eval-agent-dev-haiku: ## development run: agent on dev with Haiku everywhere, nothing recorded (LIMIT=n to cap)
+	SUBMITIQ_MODEL=$(AGENT_MODEL) SUBMITIQ_AGENT_MODEL=$(AGENT_MODEL) $(PY) -m evals.run --pipeline langgraph \
+		--split dev --backend anthropic --tag dev_haiku $(LIMIT_ARG)
+
+# The production run, once: agent on all 120 (extraction on PROD_MODEL, planner on AGENT_MODEL), recorded.
+# Then the fixed pipeline on the same 120: it reuses every recorded answer and pays only for calls the agent skipped.
+eval-agent-live:
+	SUBMITIQ_RECORD=1 SUBMITIQ_MODEL=$(PROD_MODEL) SUBMITIQ_AGENT_MODEL=$(AGENT_MODEL) $(PY) -m evals.run \
+		--pipeline langgraph --split all --backend anthropic --tag prod
+	SUBMITIQ_RECORD=1 SUBMITIQ_MODEL=$(PROD_MODEL) $(PY) -m evals.run --pipeline final --split all \
+		--backend anthropic --tag prod
+
+ORDER_URL ?= http://localhost:8081
+integration-eval: ## 20 cases into a running order-service (empty DB, FAULT_INJECTION_ENABLED=true); deterministic writer
+	$(PY) -m evals.integration --writer deterministic --url $(ORDER_URL)
+
+integration-eval-llm: ## same, but the model writes through the typed tools (AGENT_MODEL), recorded
+	SUBMITIQ_RECORD=1 SUBMITIQ_AGENT_MODEL=$(AGENT_MODEL) $(PY) -m evals.integration --writer llm \
+		--backend $(LIVE_BACKEND) --url $(ORDER_URL)
+
+order-service:   ## run order-service locally on :8081 (H2 in memory, fault injection on)
+	cd order-service && FAULT_INJECTION_ENABLED=true mvn -q spring-boot:run
+
+up:              ## order-service + PostgreSQL + agent API (:8000)
+	docker compose up --build -d
+
+up-tracing:      ## ... plus self-hosted Langfuse on :3000 (login admin@submitiq.local / submitiq-local)
+	LANGFUSE_PUBLIC_KEY=pk-lf-submitiq-local LANGFUSE_SECRET_KEY=sk-lf-submitiq-local \
+		docker compose --profile tracing up --build -d
+
+down:
+	docker compose --profile tracing down
+
+agent-results:   ## regenerate the RESULTS.md agent section from evals/results/
+	$(PY) scripts/agent_results.py
 
 clean:
 	rm -rf .cache evals/results/scratch infra/cdk.out

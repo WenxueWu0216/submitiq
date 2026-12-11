@@ -251,6 +251,9 @@ class Pipeline:
 def build_pipeline(name: str, backend: str = "replay"):
     if name == "null":
         return NullPipeline()
+    if name == "langgraph":
+        from .agent.graph import SubmitIQAgent
+        return SubmitIQAgent(backend)
     if name not in VARIANTS:
         raise ValueError(f"unknown pipeline {name!r}; choose from {sorted(VARIANTS)}")
     return Pipeline(VARIANTS[name], get_client(backend))
